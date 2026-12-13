@@ -14,7 +14,6 @@ alias aa-complain-all='sudo aa-complain /etc/apparmor.d/*'
 alias xx='xset r rate 250 50'
 
 # zram info
-alias info-zram='sudo zramctl'
 
 # kitty icat
 alias icat='kitty +kitten icat --align=center --scale-up'
