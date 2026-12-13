@@ -28,12 +28,11 @@ _mps_play_repo() {
 }
 
 _mps_play_complete() {
-    local cur prev first cmd repo inventories playbooks
+    local cur prev cmd repo inventories playbooks
     local flags="--limit --check --syntax-check --diff --tags --skip-tags --start-at-task --list-hosts -K"
     COMPREPLY=()
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
-    first="${COMP_WORDS[1]}"
     cmd="${COMP_WORDS[0]}"
 
     # Flags that take a value — complete nothing, let the user type it.
@@ -47,19 +46,15 @@ _mps_play_complete() {
 
     case "$cmd" in
         mps-play | ansible-play.bash)
+            # Strictly positional: 1st = inventory, 2nd = playbook, 3rd+ = ansible args
             case "$COMP_CWORD" in
-                1) COMPREPLY=($(compgen -W "$inventories $playbooks" -- "$cur")) ;;
-                2)
-                    if [[ "$inventories" == *" $first "* || "$inventories" == "$first "* ]]; then
-                        COMPREPLY=($(compgen -W "$playbooks" -- "$cur")) # inventory was first → playbook now
-                    else
-                        COMPREPLY=($(compgen -W "$flags" -- "$cur")) # playbook was first → ansible args
-                    fi
-                    ;;
+                1) COMPREPLY=($(compgen -W "$inventories" -- "$cur")) ;;
+                2) COMPREPLY=($(compgen -W "$playbooks" -- "$cur")) ;;
                 *) COMPREPLY=($(compgen -W "$flags" -- "$cur")) ;;
             esac
             ;;
         mps-play-home | mps-play-srv)
+            # Inventory is pinned: 1st = playbook, 2nd+ = ansible args
             if [[ "$COMP_CWORD" -eq 1 ]]; then
                 COMPREPLY=($(compgen -W "$playbooks" -- "$cur"))
             else
