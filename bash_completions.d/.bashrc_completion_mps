@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034,SC2207
 
 # Completions for the mps-play aliases (mps aliases repo → mps-terminal-scripts
 # ansible-play.bash → the playbook-example Justfile targets). Argument order:
