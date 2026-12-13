@@ -67,18 +67,21 @@ fzf_find_tmux() {
     app=$(tmux ls | fzf) || return
     echo "$app"
 }
+# rg-like argument handling: one arg = the query (search from cwd), two
+# args = query first, then the search path. The path feeds the reload
+# commands (quoted), not fzf — fzf takes no path argument.
 fzf_find_rg() {
-    RG_PREFIX="rg --column --line-number --no-heading --color=always --smart-case "
-    INITIAL_QUERY="${*:-}"
-    INITIAL_PATH="."
-    echo "#: $#"
-    if [[ $# -eq 2 ]]; then
-        INITIAL_QUERY="${1:-}"
-        INITIAL_PATH="${2:-}"
+    local query="${1:-}"
+    local path="."
+    local esc_path="."
+    if [[ $# -ge 2 ]]; then
+        path="${2:-.}"
+        esc_path=$(printf '%q' "$path")
     fi
-    fzf --ansi --disabled --query "$INITIAL_QUERY" "$INITIAL_PATH" \
-        --bind "start:reload:$RG_PREFIX {q} || true" \
-        --bind "change:reload:sleep 0.1; $RG_PREFIX {q} || true" \
+    local rg_prefix="rg --column --line-number --no-heading --color=always --smart-case"
+    fzf --ansi --disabled --query "$query" \
+        --bind "start:reload:$rg_prefix {q} $esc_path || true" \
+        --bind "change:reload:sleep 0.1; $rg_prefix {q} $esc_path || true" \
         --delimiter : \
         --preview 'batcat --color=always {1} --highlight-line {2}' \
         --preview-window 'up,60%,border-bottom,+{2}+3/3,~3' \
