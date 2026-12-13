@@ -70,7 +70,13 @@ fzf_find_tmux() {
 fzf_find_rg() {
     RG_PREFIX="rg --column --line-number --no-heading --color=always --smart-case "
     INITIAL_QUERY="${*:-}"
-    fzf --ansi --disabled --query "$INITIAL_QUERY" \
+    INITIAL_PATH="."
+    echo "#: $#"
+    if [[ $# -eq 2 ]]; then
+        INITIAL_QUERY="${1:-}"
+        INITIAL_PATH="${2:-}"
+    fi
+    fzf --ansi --disabled --query "$INITIAL_QUERY" "$INITIAL_PATH" \
         --bind "start:reload:$RG_PREFIX {q} || true" \
         --bind "change:reload:sleep 0.1; $RG_PREFIX {q} || true" \
         --delimiter : \
