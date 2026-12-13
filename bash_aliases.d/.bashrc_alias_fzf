@@ -1,20 +1,26 @@
 #!/bin/bash
 
 # shellcheck disable=SC2139,SC2015,SC2142,SC2154
+# Completions for these aliases live in bash_completions.d/fzf.bash
+# (argument-taking entries only — the fzf-driven pickers take no args).
 
-alias fra="fzf_run_appimage"
-alias fras="fzf_run_appimages"
-alias ffa="fzf_find_appimages"
-alias ffu="fzf_find_user"
-alias ffd="fzf_find_dotconf"
-alias fft="fzf_find_tmux"
-alias ffi="fzf_find_images"
-alias ffh="fzf_find_history"
-alias ffr="fzf_find_rg"
-alias ffp="fzf_find_parent"
-alias fkp="fzf_kill_process"
+# fzf searches — prefix fzf-find-<name>, full short words (no abbreviations)
+alias fzf-find-appimages='fzf_find_appimages'
+alias fzf-find-configfiles='fzf_find_user'
+alias fzf-find-dotconf='fzf_find_dotconf'
+alias fzf-find-tmux='fzf_find_tmux'
+alias fzf-find-images='fzf_find_images'
+alias fzf-find-history='fzf_find_history'
+alias fzf-find-ripgrep='fzf_find_rg'
+alias fzf-find-files='fzf_find_parent'
 
-# ps stuff
+# fzf actions — verbs other than "find"
+alias fzf-run-appimage='fzf_run_appimage'
+alias fzf-run-appimages='fzf_run_appimages'
+alias fzf-edit-dotconf='fzf_edit_dotconf'
+alias fzf-attach-tmux='fzf_attach_tmux'
+alias fzf-kill-process='fzf_kill_process'
+
 fzf_run_appimage() {
     local image="$1"
     "$image" &
@@ -117,15 +123,3 @@ fzf_kill_process() {
             --preview='echo {}' --preview-window=down,3,wrap \
             --layout=reverse --height=80% | awk '{print $2}' | xargs kill -9
 }
-
-# --- Completion Functions ---
-_get_fzf_appimages() {
-    find ~/.local/bin -maxdepth 1 -type f -name "*.AppImage"
-}
-_complete_fzf_appimages() {
-    local cur="${COMP_WORDS[COMP_CWORD]}"
-    COMPREPLY=($(compgen -W "$(_get_fzf_appimages)" -- "$cur"))
-}
-# --- Register Completions ---
-complete -F _complete_fzf_appimages fzf_run_appimage
-complete -F _complete_fzf_appimages fra
