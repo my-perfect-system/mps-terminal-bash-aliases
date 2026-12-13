@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# shellcheck disable=SC2139,SC2015,SC2142,SC2154
+
+# AppArmor
+alias aa='sudo aa-status'
+alias aa-enforce-all='sudo aa-enforce /etc/apparmor.d/*'
+alias aa-complain-all='sudo aa-complain /etc/apparmor.d/*'

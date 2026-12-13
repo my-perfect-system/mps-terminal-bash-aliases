@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# shellcheck disable=SC2139,SC2015,SC2142,SC2154
+
+# say something: cowsay-* print it, say-* speak it via dunst_espeak.bash
+alias cowsay-en='cowsay $(fortune)'
+alias cowsay-de='cowsay $(fortune de)'
+alias cowsay-off='cowsay $(fortune de -o)'
+alias cowsay-bofh='cowsay $(fortune bofh-excuses)'
+alias cowsay-anarchy='cowsay $(fortune anarchism)'
+alias say-en='say "$(fortune)"'
+alias say-de='say "$(fortune de)"'
+alias say-off='say "$(fortune de -o)"'
+alias say-bofh='say "$(fortune bofh-excuses)"'
+alias say-anarchy='say "$(fortune anarchism)"'
+say(){
+    SAYING="$1"
+    echo "$SAYING"
+    dunst_espeak.bash SAY "$SAYING"
+}
