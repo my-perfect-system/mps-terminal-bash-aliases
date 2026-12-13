@@ -7,6 +7,8 @@
 # ansible-playbook passthrough args; mps-play-home / mps-play-srv pin the
 # inventory and take the playbook first. Playbook and inventory names are
 # offered live from the resolved playbook-example repo.
+# Deployed to /etc/bash_completion.d (Fedora/Debian default) — auto-sourced
+# by the bash-completion core compat mechanism (non-dot names only).
 
 # Resolve the playbook-example repo exactly like ansible-play.bash does.
 _mps_play_repo() {

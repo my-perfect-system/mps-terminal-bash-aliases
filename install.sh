@@ -5,7 +5,7 @@ set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="/etc/bash_aliases.d"
 ALIASES_SRC="${SRC}/bash_aliases.d"
-DEST_COMPLETIONS="/etc/bash_completions.d"
+DEST_COMPLETIONS="/etc/bash_completion.d"
 COMPLETIONS_SRC="${SRC}/bash_completions.d"
 
 SUDO=""
@@ -21,7 +21,7 @@ done
 # after the bash-completion core (sibling repo mps-terminal-bash).
 if [[ -d "${COMPLETIONS_SRC}" ]]; then
   ${SUDO} install -d -m 0755 "${DEST_COMPLETIONS}"
-  for f in "${COMPLETIONS_SRC}"/.bashrc_completion_*; do
+  for f in "${COMPLETIONS_SRC}"/*.bash; do
     [[ -e "${f}" ]] || continue
     ${SUDO} install -m 0644 "${f}" "${DEST_COMPLETIONS}/$(basename "${f}")"
   done
