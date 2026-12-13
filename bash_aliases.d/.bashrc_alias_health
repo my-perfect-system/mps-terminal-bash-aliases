@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# shellcheck disable=SC2139,SC2015,SC2142,SC2154
+
+# System health — what is wrong or about to be: failed units, boot errors,
+# sensor readings, pending updates, container state, battery wear.
+# Pure enumeration (os/cpu/mem/blocks/…) stays in .bashrc_alias_info.
+
+# --- systemd -----------------------------------------------------------------
+alias health-units='systemctl list-units --state=failed --no-pager'
+alias health-journal='journalctl -p err -b --no-pager'
+
+# --- hardware -----------------------------------------------------------------
+alias health-sensors='sensors'
+health-battery() {
+    upower -e | grep -i bat | while read -r b; do
+        upower -i "$b"
+    done
+}
+
+# --- ecosystem -----------------------------------------------------------------
+health-docker() {
+    docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+    echo
+    docker images --format 'table {{.Repository}}:{{.Tag}}\t{{.Size}}'
+}
+health-updates() {
+    . /etc/os-release
+    case "$ID" in
+        fedora | rhel | rocky | centos)
+            sudo dnf -q check-update | tail -n 2
+            ;;
+        debian | ubuntu)
+            apt list --upgradable 2>/dev/null | tail -n +2
+            ;;
+        *)
+            echo "health-updates: unknown distribution '$ID'"
+            ;;
+    esac
+}

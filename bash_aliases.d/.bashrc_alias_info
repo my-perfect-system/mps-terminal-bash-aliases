@@ -24,18 +24,10 @@ alias info-mem='free -h ; echo ; swapon --show'
 alias info-blocks='lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS'
 alias info-usb='lsusb'
 alias info-pci='lspci'
-alias info-sensors='sensors'
-info-battery() {
-    upower -e | grep -i bat | while read -r b; do
-        upower -i "$b"
-    done
-}
 
 # --- systemd ----------------------------------------------------------------
-alias info-units='systemctl list-units --state=failed --no-pager'
 alias info-services='systemctl list-units --type=service --all --no-pager'
 alias info-timers='systemctl list-timers --all --no-pager'
-alias info-journal='journalctl -p err -b --no-pager'
 
 # --- network / desktop ------------------------------------------------------
 alias info-ip='ip -br addr'
@@ -47,25 +39,4 @@ info-displays() {
     fi
 }
 alias info-audio='wpctl status'
-
-# --- ecosystem ---------------------------------------------------------------
-info-docker() {
-    docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
-    echo
-    docker images --format 'table {{.Repository}}:{{.Tag}}\t{{.Size}}'
-}
-info-updates() {
-    . /etc/os-release
-    case "$ID" in
-        fedora | rhel | rocky | centos)
-            sudo dnf -q check-update | tail -n 2
-            ;;
-        debian | ubuntu)
-            apt list --upgradable 2>/dev/null | tail -n +2
-            ;;
-        *)
-            echo "info-updates: unknown distribution '$ID'"
-            ;;
-    esac
-}
 
