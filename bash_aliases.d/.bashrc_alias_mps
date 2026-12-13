@@ -4,13 +4,14 @@
 
 # mps ansible playbooks (mps-terminal-scripts ansible-play.bash → the
 # playbook-example Justfile targets → scripts/run-playbook.bash).
-# Inventory defaults to `home`; run `mps-play` with no args to list
-# playbooks and inventories of the resolved playbook-example repo.
+# The INVENTORY comes first, then the playbook name; it defaults to `home`.
+# Run `mps-play` with no args to list playbooks and inventories of the
+# resolved playbook-example repo.
 #
-#   mps-play terminal_full                            # → home (default)
-#   mps-play terminal_full srv --limit dsktest -K     # explicit inventory + passthrough
-#   mps-play-home bootstrap                            # → home inventory
+#   mps-play terminal_full                            # terminal_full → home (default)
+#   mps-play srv terminal_full --limit dsktest -K     # inventory FIRST + passthrough
+#   mps-play-home bootstrap                           # → home inventory
 #   mps-play-srv desktop_full --limit dsktest          # → srv inventory
 alias mps-play='ansible-play.bash'
-mps-play-home() { ansible-play.bash "$1" home "${@:2}"; }
-mps-play-srv() { ansible-play.bash "$1" srv "${@:2}"; }
+mps-play-home() { ansible-play.bash home "$@"; }
+mps-play-srv() { ansible-play.bash srv "$@"; }
