@@ -1,76 +1,16 @@
 #!/bin/bash
 
-# shellcheck disable=SC1090,SC1091,SC2139,SC2015,SC2142,SC2154
-MPS_CONFDIR="/etc/mps"
-[[ -f "$MPS_CONFDIR"/.env ]] && source "$MPS_CONFDIR"/.env
+# shellcheck disable=SC2139,SC2015,SC2142,SC2154
 
-# Stagefiles
-declare -A STAGES
-STAGES["0"]="stage0-init.yml"
-STAGES["1"]="stage1-users.yml"
-STAGES["2"]="stage2-terminal.yml"
-STAGES["3"]="stage3-services.yml"
-STAGES["4"]="stage4-desktop.yml"
-STAGES["5"]="stage5-themes.yml"
-STAGES["6"]="stage6-optimize.yml"
-STAGES["7"]="stage7-extras.yml"
-STAGES["8"]="stage8-harden.yml"
-
-# mps
-alias mpss="mps status"
-alias mpsm="mps merge"
-alias mpsu="mps update"
-alias mpsi="mps install"
-alias mpsia="mps install all"
-
-# Custom handler
-_mps_status() {
-    echo "Version    : $MPS_INSTALLER_VERSION_INIT"
-    echo "Configdir  : $MPS_CONFDIR"
-    echo "Repository : $MPS_REPODIR"
-    echo "Inventory  : $MPS_ANSIBLE_INVENTORY"
-    echo "Reportdir  : $MPS_ANSIBLE_REPORTS"
-}
-_mps_update() {
-    cd "$MPS_REPODIR" || exit 1
-    git pull
-}
-_mps_install() {
-    cd "$MPS_REPODIR" || exit 2
-    [[ -z "$target" ]] && echo "Target missing: '$target'" && exit 3
-    if [[ "$target" == "all" ]]; then
-        inventory="$MPS_ANSIBLE_INVENTORY"
-        for key in $(seq 0 8); do
-            file="${STAGES[$key]}"
-            ansible-playbook playbooks/"$file" -i "$inventory"
-
-        done
-    else
-        ansible-playbook playbooks/"${STAGES[$target]}" -i "$MPS_ANSIBLE_INVENTORY"
-    fi
-}
-_mps_merge() {
-    merge-ansible-configs.bash
-}
-mps_run() {
-    cmd="$1"
-    target="$2"
-    case "$cmd" in
-        "merge")
-            _mps_merge
-            ;;
-        "update")
-            _mps_update
-            ;;
-        "install")
-            _mps_install "$cmd" "$target"
-            ;;
-        "status")
-            _mps_status
-            ;;
-        *)
-            echo "unknown command: $cmd"
-            ;;
-    esac
-
-}
+# mps ansible playbooks (mps-terminal-scripts ansible-play.bash → the
+# playbook-example Justfile targets → scripts/run-playbook.bash).
+# Inventory defaults to `home`; run `mps-play` with no args to list
+# playbooks and inventories of the resolved playbook-example repo.
+#
+#   mps-play terminal_full                            # → home (default)
+#   mps-play terminal_full srv --limit dsktest -K     # explicit inventory + passthrough
+#   mps-play-home bootstrap                            # → home inventory
+#   mps-play-srv desktop_full --limit dsktest          # → srv inventory
+alias mps-play='ansible-play.bash'
+mps-play-home() { ansible-play.bash "$1" home "${@:2}"; }
+mps-play-srv() { ansible-play.bash "$1" srv "${@:2}"; }
