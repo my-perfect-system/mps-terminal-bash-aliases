@@ -2,11 +2,5 @@
 
 # shellcheck disable=SC2139,SC2015,SC2142,SC2154
 
-# ps stuff
-alias pmon='ps -aux --sort=-%mem | head'  # Show top memory-consuming processes
-
 # xset keyboard rate
 alias xx='xset r rate 250 50'
-
-# kitty icat
-alias icat='kitty +kitten icat --align=center --scale-up'
