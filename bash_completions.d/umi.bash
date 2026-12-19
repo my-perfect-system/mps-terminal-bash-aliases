@@ -43,3 +43,38 @@ _umi_completions() {
     COMPREPLY=( "${m[@]}" )
 }
 complete -F _umi_completions umi
+# umivlan/umidhcp completion — network devices / dnsmasq configs
+_umi_net_completions() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local workdir="${UMI_WORKDIR:-/srv/repo/github/my-perfect-system/mps/mps-services-umi}"
+    local d
+    local -a m=()
+    case "$1" in
+        dev)  # network device position
+            for d in /sys/class/net/*; do
+                d="${d##*/}"
+                [[ "$d" == "$cur"* ]] && m+=("$d")
+            done
+            ;;
+        conf)  # dnsmasq config position
+            for d in "$workdir"/scripts/*.conf; do
+                [[ -e "$d" ]] || continue
+                d="${d##*/}"
+                [[ "$d" == "$cur"* ]] && m+=("$d")
+            done
+            ;;
+    esac
+    COMPREPLY=( "${m[@]}" )
+}
+_umivlan_completions() {
+    [[ "$COMP_CWORD" -eq 1 ]] && _umi_net_completions dev || COMPREPLY=()
+}
+_umidhcp_completions() {
+    case "$COMP_CWORD" in
+        1) _umi_net_completions dev ;;
+        2) _umi_net_completions conf ;;
+        *) COMPREPLY=() ;;
+    esac
+}
+complete -F _umivlan_completions umivlan
+complete -F _umidhcp_completions umidhcp

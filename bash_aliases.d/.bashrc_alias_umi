@@ -32,3 +32,16 @@ umi() {
     shift
     _umi_run "$proctype" "$cdrom" "$@"
 }
+
+# umi repo helpers — scripts/ folder (invoked via bash; run via sudo: they
+# create link devices / restart dnsmasq).
+# umivlan <dev> <tag> — create VLAN device <dev>.<tag> (10.10.127.1/24)
+umivlan() {
+    local dev="${1:?network device required — e.g. enp6s0}" tag="${2:?vlan tag required — e.g. 100}"
+    sudo bash "$UMI_WORKDIR/scripts/create_vlandev.bash" "$dev" "$tag"
+}
+# umidhcp <dev> [conf] — (re)start dnsmasq on <dev> with conf, then tail log (Ctrl-C to detach)
+umidhcp() {
+    local dev="${1:?network device required — e.g. brMps}" conf="${2:-$UMI_WORKDIR/scripts/dnsmasq.conf}"
+    sudo bash "$UMI_WORKDIR/scripts/run_dhcp_server.bash" "$dev" "$conf"
+}
