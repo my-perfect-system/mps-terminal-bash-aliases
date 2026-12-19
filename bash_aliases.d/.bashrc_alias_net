@@ -8,6 +8,11 @@ alias nsao='sudo netstat -tulpano | head -n 2 ; sudo netstat -tulpano | tail -n 
 alias ports='lsof -i -P -n'
 
 # iptables
+alias ipa='sudo ip a'
+alias iba='sudo ip -br a'
+alias iga='sudo ip -br a | grep '
+
+# iptables
 alias iptl='sudo iptables -L -n -v'
 alias iptln='sudo iptables -L -n -v -tnat'
 
