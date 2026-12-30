@@ -1,0 +1,311 @@
+#!/bin/bash
+
+# shellcheck disable=SC2139,SC2015,SC2142,SC2154
+if [[ ${HERDR_ENV:-} != 1 ]]; then
+  printf 'Source herdr-agents.bash inside Herdr.\n' >&2
+  return 1
+fi
+
+# Herdr owns the live registry. AGENTS is a snapshot in this shell only.
+herdr_agent_sync() {
+  local json rows name pane
+  json=$(herdr agent list) || return
+  rows=$(jq -r '.result.agents[] | select(.name != null) | [.name, .pane_id] | @tsv' <<<"$json") || return
+  AGENTS=()
+  while IFS=$'\t' read -r name pane; do
+    if [[ -n $name ]]; then AGENTS["$name"]=$pane; fi
+  done <<<"$rows"
+}
+
+herdr_agent_id() {
+  local json
+  json=$(herdr agent get "${1:-agent}") || return
+  jq -er '.result.agent.pane_id | strings | select(length > 0)' <<<"$json"
+}
+
+# Only close a shell that is back in the foreground, never a running job.
+_herdr_shell_ready() {
+  local json
+  json=$(herdr pane process-info --pane "$1") || return
+  jq -e '.result.process_info | .shell_pid != null and .shell_pid == .foreground_process_group_id' \
+    <<<"$json" >/dev/null
+}
+
+herdr_split() {
+  local direction swap=no json pane
+  case ${1:-} in
+    l|left)  direction=right; swap=yes ;;
+    r|right) direction=right ;;
+    u|up)    direction=down; swap=yes ;;
+    d|down)  direction=down ;;
+    *) printf 'usage: herdr_split {left|right|up|down}\n' >&2; return 2 ;;
+  esac
+  json=$(herdr pane split --current --direction "$direction" --cwd "$PWD" --no-focus) || return
+  pane=$(jq -er '.result.pane.pane_id | strings | select(length > 0)' <<<"$json") || return
+  if [[ $swap == yes ]]; then
+    if ! json=$(herdr pane swap --source-pane "$HERDR_PANE_ID" --target-pane "$pane") ||
+       ! jq -e '.result.swap.changed' <<<"$json" >/dev/null; then
+      printf 'Could not position pane %s.\n' "$pane" >&2
+      _herdr_shell_ready "$pane" && herdr pane close "$pane" >/dev/null
+      return 1
+    fi
+  fi
+  printf '%s\n' "$pane"
+}
+
+herdr_split_left()  { herdr_split left; }
+herdr_split_right() { herdr_split right; }
+herdr_split_up()    { herdr_split up; }
+herdr_split_down()  { herdr_split down; }
+
+# A label survives command substitution and new shells. Renaming opts out of cleanup.
+_herdr_finish() {
+  local name=$1 pane=$2 attempts=$3 keep=$4 json
+  while (( attempts-- > 0 )); do
+    if _herdr_shell_ready "$pane"; then
+      json=$(herdr pane get "$pane") || return
+      if jq -e '.result.pane.agent == null' <<<"$json" >/dev/null; then
+        if [[ $keep == yes ]]; then return 0; fi
+        if ! jq -e --arg label "agent:$name" '.result.pane.label == $label' <<<"$json" >/dev/null; then
+          printf 'Leaving renamed pane %s open.\n' "$pane" >&2
+          return 1
+        fi
+        herdr pane close "$pane" >/dev/null
+        return
+      fi
+    fi
+    if (( attempts )); then sleep 0.1; fi
+  done
+  printf 'Could not confirm exit in %s; leaving the pane open.\n' "$pane" >&2
+  return 1
+}
+
+herdr_agent_start() {
+  local name=${1:-agent} kind=${2:-omp} model=${3:-} direction=${4:-up} pane
+  local -a args=()
+  if [[ ! $name =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || (( $# > 4 )); then
+    printf 'usage: herdr_agent start [name [kind [model [direction]]]]\n' >&2
+    return 2
+  fi
+  herdr_agent_sync || return
+  if [[ -n ${AGENTS[$name]:-} ]]; then
+    printf '%s already runs in %s.\n' "$name" "${AGENTS[$name]}" >&2
+    return 1
+  fi
+  if [[ $kind == omp && -z $model ]]; then
+    model=${HERDR_OMP_MODEL:-hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M}
+  fi
+  if [[ -n $model ]]; then args=(-- --model "$model"); fi
+  pane=$(herdr_split "$direction") || return
+  if ! herdr pane rename "$pane" "agent:$name" >/dev/null; then
+    _herdr_shell_ready "$pane" && herdr pane close "$pane" >/dev/null
+    return 1
+  fi
+  if ! herdr agent start "$name" --kind "$kind" --pane "$pane" "${args[@]}" >/dev/null; then
+    # A timeout or startup dialog can leave a real agent in the pane.
+    _herdr_finish "$name" "$pane" 1 no
+    herdr_agent_sync
+    return 1
+  fi
+  AGENTS["$name"]=$pane
+  printf '%s\n' "$pane"
+}
+
+herdr_agent_stop() {
+  local name=agent keep=no exit_command='' json pane
+  if (( $# )) && [[ $1 != --* ]]; then name=$1; shift; fi
+  while (( $# )); do
+    case $1 in
+      --keep-pane) keep=yes ;;
+      --exit-command) [[ -n ${2:-} ]] || return 2; exit_command=$2; shift ;;
+      *) printf 'usage: herdr_agent stop [name] [--keep-pane] [--exit-command COMMAND]\n' >&2; return 2 ;;
+    esac
+    shift
+  done
+  json=$(herdr agent get "$name") || return
+  if ! pane=$(jq -er --arg name "$name" '.result.agent | select(.name == $name and
+      (.agent_status == "idle" or .agent_status == "done") and .interactive_ready) | .pane_id' <<<"$json") ||
+      [[ $pane == "$HERDR_PANE_ID" ]]; then
+    printf 'Refusing to stop %s: expected a ready, named agent in another pane.\n' "$name" >&2
+    return 1
+  fi
+  if [[ -z $exit_command ]] && ! jq -e '.result.agent.agent == "omp"' <<<"$json" >/dev/null; then
+    printf 'Specify --exit-command for non-OMP agents.\n' >&2
+    return 2
+  fi
+  if [[ $keep == no ]]; then
+    json=$(herdr pane get "$pane") || return
+    if ! jq -e --arg label "agent:$name" '.result.pane.label == $label' <<<"$json" >/dev/null; then
+      printf 'Not a managed pane. Use --keep-pane to exit without closing it.\n' >&2
+      return 1
+    fi
+  fi
+  herdr agent prompt "$pane" "${exit_command:-/exit}" >/dev/null || return
+  _herdr_finish "$name" "$pane" 50 "$keep" || { herdr_agent_sync; return 1; }
+  unset 'AGENTS[$name]'
+}
+
+# Keep terminal titles on one row, even when they contain tabs or newlines.
+_herdr_agent_table() {
+  jq -r '
+    def row:
+      [.name, .agent, .pane_id, .tab_id, .agent_status,
+       (.title // .terminal_title_stripped // .terminal_title)]
+      | map(if . == null or . == "" then "-" else gsub("[[:cntrl:]]+"; " ") end)
+      | join("\t");
+
+    .result |
+    if .type == "ok" then "OK"
+    elif .type == "pane_focused" then "Focused \(.pane_id)"
+    elif .agents == [] then "No live agents."
+    else
+      "NAME\tKIND\tPANE ID\tTAB ID\tSTATUS\tTITLE",
+      (if .agents then .agents[] else .agent end | row)
+    end
+  ' | column -t -s $'\t'
+}
+
+_herdr_agent_report() (
+  set -o pipefail
+  local action=$1 raw=no
+  shift
+  # A prompt whose text is literally "--json" is still a prompt.
+  if [[ ${!#} == --json && ! ( $action == prompt && $# == 2 ) ]]; then
+    raw=yes
+    set -- "${@:1:$#-1}"
+  fi
+  if [[ $action == status ]]; then
+    action='get'
+    set -- "${1:-agent}"
+  fi
+  if [[ $raw == yes ]]; then
+    herdr agent "$action" "$@"
+  else
+    herdr agent "$action" "$@" | _herdr_agent_table
+  fi
+)
+
+herdr_agent() {
+  local action=${1:-help}
+  if (( $# )); then shift; fi
+  case $action in
+    start|stop|id|sync) "herdr_agent_$action" "$@" ;;
+    list|status|prompt|wait|focus|send-keys) _herdr_agent_report "$action" "$@" ;;
+    read) herdr agent read "$@" ;;
+    help|-h|--help) cat <<'HELP'
+Usage: herdr_agent ACTION [arguments]
+       herdr_agent help | -h | --help
+
+Start an agent
+  herdr_agent start [NAME [KIND [MODEL [DIRECTION]]]]
+    Opens a pane in the current directory without moving focus. Prints its ID.
+    Arguments are positional. Use "" to skip a value and keep its default.
+
+    NAME       Unique live agent name (default: agent). Use 1-32 characters.
+               Start with a-z, then use a-z, 0-9, underscores or hyphens.
+    KIND       Agent to launch (default: omp). Examples: codex, claude, gemini.
+               Run "herdr agent" for the installed CLI's full list of kinds.
+    MODEL      Model ID passed to the agent as --model. For omp, an empty
+               value uses HERDR_OMP_MODEL or, if unset or empty:
+               hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M
+               Other kinds use their own default when MODEL is empty.
+    DIRECTION  New pane's position relative to yours (default: up).
+               Use left (l), right (r), up (u) or down (d).
+
+Find agents
+  herdr_agent list             Show one row per live agent.
+  herdr_agent sync             Refresh this shell's AGENTS[name] -> pane ID map.
+  herdr_agent id [TARGET]      Print the agent's pane ID.
+  herdr_agent status [TARGET]  Show one agent's current details.
+
+    Rows show name, kind, pane ID, tab ID, status and title. A dash means
+    the field is missing. Use the pane ID to address an unnamed agent.
+    --json     Append to list, status, prompt, wait, focus or send-keys
+               to get the original Herdr response instead of a summary.
+
+    TARGET     A live agent name or the ID of a pane hosting an agent.
+               Only id and status default to "agent" when TARGET is omitted.
+
+Send work and wait
+  herdr_agent prompt TARGET TEXT [--wait] [--until STATUS]... [--timeout MS]
+  herdr_agent wait TARGET [--until STATUS]... [--timeout MS]
+
+    TEXT            Prompt to submit. Quote it as one shell argument.
+    --wait          Wait after submitting instead of returning immediately.
+    --until STATUS  Wait for a specific state, e.g. blocked. Repeat to match
+                    any listed state. By default, waits end on idle, done or
+                    blocked. A blocked agent may need your input.
+    --timeout MS    Limit the wait in milliseconds (1000 = 1 second).
+                    Without a timeout, the wait can be indefinite.
+
+Inspect and control an agent
+  herdr_agent read TARGET [--source SOURCE] [--lines N] [--format FORMAT]
+  herdr_agent focus TARGET           Switch focus to the agent's pane.
+  herdr_agent send-keys TARGET KEY...
+
+    --source SOURCE  visible: current viewport; recent: include scrollback;
+                     recent-unwrapped: join soft-wrapped lines;
+                     detection: text Herdr uses to detect the agent's state.
+    --lines N        Number of rows to request from available output.
+    --format FORMAT  text for plain text or ansi to preserve colors.
+    --ansi           Shorthand for --format ansi.
+    KEY              One or more keys, sent in order, e.g. esc or ctrl+c.
+
+Stop an agent
+  herdr_agent stop [NAME] [--keep-pane] [--exit-command COMMAND]
+
+    NAME                   Agent name (default: agent), not a pane ID. It must
+                           be idle or done and ready for input in another pane.
+    --keep-pane            Leave the shell open after the agent exits. Required
+                           if the pane no longer has the label agent:NAME.
+    --exit-command COMMAND
+                           Text to submit to exit. Defaults to /exit for omp;
+                           required for other kinds. Quote multi-word commands.
+
+Split a pane without starting an agent
+  herdr_split DIRECTION       Same directions as start, but one is required.
+                             Prints the new pane ID and keeps focus here.
+  Shortcuts: herdr_split_left, herdr_split_right, herdr_split_up, herdr_split_down
+
+Examples
+  # Compare agents in a table, or get the full data for a script.
+  herdr_agent list
+  herdr_agent list --json | jq '.result.agents[] | .cwd'
+
+  # Start the default OMP agent above you, ask a question and read its reply.
+  herdr_agent start
+  herdr_agent prompt agent "Summarize this repository." --wait --timeout 60000
+  herdr_agent read agent --source recent-unwrapped --lines 80
+  herdr_agent stop
+
+  # Keep the default OMP model but place a named reviewer to the right.
+  herdr_agent start reviewer omp "" right
+  herdr_agent prompt reviewer "Review the staged changes."
+  herdr_agent wait reviewer --timeout 120000
+  herdr_agent status reviewer
+  herdr_agent read reviewer --lines 40 --ansi
+  herdr_agent stop reviewer --keep-pane
+
+  # Choose a model explicitly, overriding HERDR_OMP_MODEL for this agent.
+  herdr_agent start writer omp "hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M" down
+
+  # In another Herdr shell, refresh the local map and print the writer's ID.
+  herdr_agent sync
+  printf '%s\n' "${AGENTS[writer]}"
+
+  # Start a different kind and supply its exit command when finished.
+  herdr_agent start coder codex
+  herdr_agent stop coder --exit-command /exit
+
+  # Open a plain shell on the left and save its pane ID.
+  pane=$(herdr_split l)
+HELP
+      ;;
+    *) printf 'Unknown action: %s. See herdr_agent help.\n' "$action" >&2; return 2 ;;
+  esac
+}
+
+# Replace the original indexed array when upgrading an existing shell.
+unset -v AGENTS
+declare -gA AGENTS=()
+herdr_agent_sync
