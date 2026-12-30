@@ -3,8 +3,8 @@
 # shellcheck disable=SC2139,SC2015,SC2142,SC2154
 
 # opencode
-alias oo="opencode"
-alias oc="opencode -c"
+alias oc="opencode"
+alias occ="opencode -c"
 
 alias odo="ssh ailab-opencode opencode"
 alias odc="ssh ailab-opencode opencodei -c"

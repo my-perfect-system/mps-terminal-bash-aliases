@@ -3,5 +3,5 @@
 # shellcheck disable=SC2139,SC2015,SC2142,SC2154
 
 # Omni
-alias oo="omni &"
+alias oo="curl -sS -X POST  http://127.0.0.1:11222/api/v1/toggle"
 
