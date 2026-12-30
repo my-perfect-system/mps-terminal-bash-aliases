@@ -3,5 +3,9 @@
 # shellcheck disable=SC2139,SC2015,SC2142,SC2154
 
 # Omni
-alias oo="curl -sS -X POST  http://127.0.0.1:11222/api/v1/toggle"
+alias oo="FOO=$(pgrep -f omni/.venv/bin/python) ; [[ $? -gt 0 ]] && omni"
+alias oo-mini="curl -k -sS -X POST https://127.0.0.1:11222/api/v1/commands/mini"
+alias oo-compact="curl -k -sS -X POST https://127.0.0.1:11222/api/v1/commands/compact"
+alias oo-full="curl -k -sS -X POST https://127.0.0.1:11222/api/v1/commands/full"
+alias oo-toggle="curl -k -sS -X POST https://127.0.0.1:11222/api/v1/commands/toggle"
 
